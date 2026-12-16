@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#eef3fb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>循环计时器</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:#eef2f7;color:#1b1f24;
+  user-select:none;-webkit-user-select:none;
+  -webkit-font-smoothing:antialiased;
+}
+.app{
+  max-width:460px;margin:0 auto;min-height:100dvh;
+  background:linear-gradient(180deg,#e9f1fc 0%,#f3f6fb 220px,#fbfcfd 440px);
+  padding:0 18px 34px;position:relative;
+}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;gap:10px;
+  padding:12px 0 10px;margin:0 -18px;padding-left:18px;padding-right:18px;
+  background:rgba(238,243,251,.88);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+}
+.icon-btn{
+  width:36px;height:36px;border-radius:50%;border:none;
+  background:rgba(255,255,255,.92);box-shadow:0 1px 5px rgba(20,40,80,.10);
+  font-size:18px;color:#333;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;flex:none;transition:opacity .2s;
+}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn.hidden{visibility:hidden}
+.top-mid{flex:1;min-width:0}
+.top-title{
+  font-size:13px;font-weight:600;text-align:center;color:#2a2f38;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;
+}
+.top-progress{
+  position:relative;height:5px;border-radius:99px;overflow:hidden;
+  background:#dfe6ef;margin-top:7px;
+}
+.segs{position:absolute;inset:0;display:flex}
+.seg{flex-basis:0;flex-grow:1;height:100%}
+.veil{
+  position:absolute;left:0;top:0;bottom:0;width:0;
+  background:rgba(238,243,251,.82);
+  transition:width .18s linear;
+}
+.start-btn{
+  border:none;border-radius:999px;padding:9px 20px;min-width:68px;
+  font-size:15px;font-weight:700;color:#fff;flex:none;cursor:pointer;
+  background:linear-gradient(180deg,#ff554b,#ee3a30);
+  box-shadow:0 4px 10px rgba(238,58,48,.34);
+  transition:transform .1s;font-family:inherit;
+}
+.start-btn:active{transform:scale(.96)}
+
+/* ---------- 内容 ---------- */
+h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color:#14181d}
+
+.field{
+  background:#fff;border-radius:16px;padding:13px 16px;
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:12px;box-shadow:0 2px 10px rgba(30,50,90,.05);
+}
+.field label{font-size:15px;color:#9ba2ad;font-weight:500;flex:none}
+.field input{
+  border:none;outline:none;font-size:16px;font-weight:600;color:#1b1f24;
+  background:transparent;flex:1;min-width:0;padding-left:14px;font-family:inherit;
+  text-align:left;
+}
+.field input[type=number]{text-align:right;max-width:90px;font-weight:800;font-size:17px}
+
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:22px 6px 10px}
+.section-label{font-size:13px;color:#9ba2ad;font-weight:600;letter-spacing:.4px}
+.group-tag{font-size:12px;font-weight:700;color:#ee3a30;background:rgba(238,58,48,.10);padding:2px 10px;border-radius:999px}
+.group-tag:empty{display:none}
+
+.items{
+  background:#fff;border-radius:18px;overflow:hidden;
+  box-shadow:0 4px 18px rgba(30,50,90,.06);
+}
+.item{
+  display:flex;align-items:center;gap:11px;
+  padding:15px 14px;border-bottom:1px solid #f2f4f7;cursor:pointer;
+  transition:background .2s;
+}
+.item:last-child{border-bottom:none}
+.item:active{background:#fafbfc}
+.dot{
+  width:20px;height:20px;border-radius:50%;flex:none;
+  border:2.5px solid #e8402f;background:transparent;
+  transition:background .25s,border-color .25s,box-shadow .25s;
+}
+.item.active{
+  background:var(--c,#e8402f);
+  box-shadow:inset 6px 0 0 rgba(255,255,255,.35);
+}
+.item.active .dot{background:#fff;border-color:#fff;box-shadow:inset 0 0 0 4.5px var(--c,#e8402f)}
+.item.active .name{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.item.active .pill{background:#fff !important;color:var(--c,#e8402f);text-shadow:none;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.item.active .handle{color:rgba(255,255,255,.72)}
+.name{flex:1;min-width:0;font-size:15px;font-weight:700;color:#1f2329;line-height:1.35;word-break:break-word;transition:color .25s}
+.pill{
+  flex:none;min-width:64px;padding:5px 9px;border-radius:999px;
+  color:#fff;font-size:14px;font-weight:800;text-align:center;
+  font-variant-numeric:tabular-nums;letter-spacing:.3px;
+  text-shadow:0 1px 1px rgba(0,0,0,.10);
+  transition:background .25s,color .25s;
+}
+.handle{color:#ccd2da;font-size:21px;line-height:1;flex:none;padding-left:2px;transition:color .25s}
+
+.add-btn{
+  margin-top:14px;width:100%;padding:13px;border-radius:16px;cursor:pointer;
+  background:#fff;border:1.5px dashed #ccd4df;
+  font-size:15px;font-weight:600;color:#6b7280;font-family:inherit;
+  transition:opacity .2s;
+}
+.add-btn:active{background:#f7f9fb}
+.footnote{font-size:11.5px;color:#a9afb9;text-align:center;line-height:1.7;margin-top:20px}
+.test-sound{
+  display:inline-flex;align-items:center;gap:6px;
+  border:1.5px solid #d7dee8;background:#fff;border-radius:999px;
+  padding:8px 18px;margin-bottom:12px;
+  font-size:13px;font-weight:600;color:#3b4250;font-family:inherit;cursor:pointer;
+  box-shadow:0 2px 8px rgba(30,50,90,.05);
+}
+.test-sound:active{transform:scale(.97);background:#f7f9fb}
+
+.app.running .field input{pointer-events:none}
+.app.running .add-btn{opacity:.4;pointer-events:none}
+.app.running .handle{opacity:.35}
+
+/* ---------- 通用弹窗 ---------- */
+.mask{
+  position:fixed;inset:0;z-index:60;
+  background:rgba(15,23,42,.42);
+  display:none;align-items:center;justify-content:center;padding:22px;
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.mask.show{display:flex}
+.dialog{
+  width:100%;max-width:350px;background:#fff;border-radius:22px;
+  padding:18px 18px 16px;box-shadow:0 24px 60px rgba(15,25,50,.25);
+  animation:pop .18s ease;
+}
+@keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:800;margin-bottom:6px}
+.x{
+  border:none;background:#f1f3f6;width:30px;height:30px;border-radius:50%;
+  font-size:18px;color:#555;cursor:pointer;line-height:1;flex:none;
+}
+.lb{display:block;font-size:12px;color:#9ba2ad;font-weight:600;margin:12px 0 6px}
+.dlg-input{
+  width:100%;border:1.5px solid #e5e9ee;border-radius:12px;padding:10px 12px;
+  font-size:16px;font-family:inherit;outline:none;color:#1b1f24;
+}
+.dlg-input:focus{border-color:#ff6b61}
+.dur-row{display:flex;gap:10px}
+.dur-box{
+  flex:1;display:flex;align-items:center;gap:6px;
+  border:1.5px solid #e5e9ee;border-radius:12px;padding:8px 12px;
+}
+.dur-box:focus-within{border-color:#ff6b61}
+.dur-box input{
+  flex:1;border:none;outline:none;width:100%;min-width:0;
+  font-size:16px;font-weight:700;text-align:center;font-family:inherit;color:#1b1f24;
+  -moz-appearance:textfield;appearance:textfield;
+}
+.dur-box input::-webkit-outer-spin-button,.dur-box input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.dur-box span{font-size:13px;color:#8a9099;flex:none}
+.colors{display:flex;gap:12px;margin-top:2px}
+.c-dot{
+  width:30px;height:30px;border-radius:50%;padding:0;
+  border:2.5px solid transparent;cursor:pointer;
+  transition:transform .15s,border-color .15s;
+}
+.c-dot.selected{border-color:#222;transform:scale(1.08)}
+.dlg-ops{display:flex;gap:8px;margin-top:16px}
+.op{
+  flex:1;border:1.5px solid #e5e9ee;background:#fff;border-radius:12px;
+  padding:9px 0;font-size:13px;font-weight:600;color:#444;cursor:pointer;font-family:inherit;
+}
+.op:disabled{opacity:.32;pointer-events:none}
+.op.danger{color:#e0342b;border-color:#f6d4d1}
+.primary{
+  width:100%;margin-top:12px;border:none;border-radius:14px;padding:12px;
+  background:linear-gradient(180deg,#ff554b,#ee3a30);color:#fff;
+  font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;
+}
+.primary:active{transform:scale(.985)}
+
+.dialog.finish{text-align:center;padding:26px 20px 20px}
+.fin-ico{font-size:54px;line-height:1.1}
+.dialog.finish h2{font-size:22px;font-weight:800;margin:8px 0 8px}
+.dialog.finish p{font-size:13.5px;color:#7a818b;line-height:1.65;margin:0 0 6px}
+
+/* ---------- 到点大弹窗 ---------- */
+.alert-wrap{
+  position:fixed;inset:0;z-index:80;
+  display:flex;align-items:center;justify-content:center;padding:22px;
+  background:rgba(10,15,25,0);opacity:0;pointer-events:none;
+  transition:opacity .22s ease,background .22s ease;
+}
+.alert-wrap.show{
+  opacity:1;pointer-events:auto;
+  background:rgba(10,15,25,.42);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+}
+.alert-card{
+  width:100%;max-width:340px;background:#fff;border-radius:26px;
+  padding:26px 22px 20px;text-align:center;
+  transform:scale(.88);transition:transform .22s cubic-bezier(.2,1.4,.4,1);
+  box-shadow:0 24px 60px rgba(0,0,0,.30);
+  border-top:10px solid var(--c,#ee3a30);
+}
+.alert-wrap.show .alert-card{transform:scale(1)}
+.alert-ico{font-size:46px;line-height:1.15}
+.alert-t{font-size:23px;font-weight:800;margin-top:8px;line-height:1.35;color:#14181d}
+.alert-s{font-size:16px;font-weight:600;color:#5c6470;margin-top:10px;line-height:1.55}
+.alert-hint{font-size:11.5px;color:#b3b9c2;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <button class="icon-btn hidden" id="btnReset" aria-label="重置计时">↺</button>
+    <div class="top-mid">
+      <div class="top-title" id="topTitle">循环计时器 <span id="topTotal">(1:00:00)</span></div>
+      <div class="top-progress">
+        <div class="segs" id="segs"></div>
+        <div class="veil" id="veil"></div>
+      </div>
+    </div>
+    <button class="start-btn" id="btnStart">开始</button>
+  </header>
+
+  <h1>循环计时器</h1>
+
+  <div class="field">
+    <label for="titleInput">名称</label>
+    <input id="titleInput" type="text" maxlength="30" placeholder="例如：1小时爬坡燃脂">
+  </div>
+  <div class="field">
+    <label for="groupsInput">组的数目</label>
+    <input id="groupsInput" type="number" min="1" max="99" inputmode="numeric" value="1">
+  </div>
+
+  <div class="section-head">
+    <span class="section-label">锻炼项目</span>
+    <span class="group-tag" id="groupTag"></span>
+  </div>
+  <div class="items" id="itemList"></div>
+  <button class="add-btn" id="btnAdd">＋ 添加项目</button>
+
+  <div class="footnote">
+    <button class="test-sound" id="btnTestSound">🔊 点我试听提示音</button><br>
+    数据只存在本机浏览器，分享给朋友后各存各的、互不互通<br>
+    点击项目可改名称 / 时长 / 颜色 / 顺序
+  </div>
+</div>
+
+<!-- 编辑项目弹窗 -->
+<div class="mask" id="editMask">
+  <div class="dialog">
+    <div class="dlg-head"><span>编辑项目</span><button class="x" id="eClose" aria-label="关闭">×</button></div>
+    <label class="lb" for="eName">名称</label>
+    <input class="dlg-input" id="eName" maxlength="40" placeholder="项目名称">
+    <label class="lb">时长</label>
+    <div class="dur-row">
+      <div class="dur-box"><input id="eMin" type="number" min="0" max="999" inputmode="numeric" placeholder="0"><span>分</span></div>
+      <div class="dur-box"><input id="eSec" type="number" min="0" max="59" inputmode="numeric" placeholder="0"><span>秒</span></div>
+    </div>
+    <label class="lb">颜色</label>
+    <div class="colors" id="eColors">
+      <button class="c-dot" data-color="green" style="background:#8DC63F" aria-label="绿色"></button>
+      <button class="c-dot" data-color="yellow" style="background:#F6C527" aria-label="黄色"></button>
+      <button class="c-dot" data-color="red" style="background:#E23B34" aria-label="红色"></button>
+      <button class="c-dot" data-color="blue" style="background:#21A6E8" aria-label="蓝色"></button>
+      <button class="c-dot" data-color="purple" style="background:#9C6ADE" aria-label="紫色"></button>
+    </div>
+    <div class="dlg-ops">
+      <button class="op" id="eUp">↑ 上移</button>
+      <button class="op" id="eDown">↓ 下移</button>
+      <button class="op danger" id="eDel">删除</button>
+    </div>
+    <button class="primary" id="eDone">完成</button>
+  </div>
+</div>
+
+<!-- 全部完成弹窗 -->
+<div class="mask" id="finishMask">
+  <div class="dialog finish">
+    <div class="fin-ico">🎉</div>
+    <h2>全部完成！</h2>
+    <p id="finishDesc"></p>
+    <button class="primary" id="finDone">知道了</button>
+  </div>
+</div>
+
+<!-- 到点大弹窗 -->
+<div class="alert-wrap" id="toast">
+  <div class="alert-card" id="alertCard">
+    <div class="alert-ico" id="alertIco">🔔</div>
+    <div class="alert-t" id="toastTitle"></div>
+    <div class="alert-s" id="toastSub"></div>
+    <div class="alert-hint">点击任意位置关闭 · 5 秒后自动消失</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'loop_timer_v1';
+  var COLORS = { green: '#8DC63F', yellow: '#F6C527', red: '#E23B34', blue: '#21A6E8', purple: '#9C6ADE' };
+  var DEFAULT_ITEMS = [
+    { name: '热身 坡度2 速度4', sec: 300, color: 'green' },
+    { name: '初爬坡 坡度6 速度4.2', sec: 600, color: 'yellow' },
+    { name: '核心燃脂 坡度9 速度3.5', sec: 900, color: 'red' },
+    { name: '间歇缓和 坡度5 速度4.5', sec: 300, color: 'yellow' },
+    { name: '二次冲击 坡度8 速度3.5', sec: 900, color: 'red' },
+    { name: '降温 坡度3 速度3.5', sec: 300, color: 'green' },
+    { name: '拉伸 坡度0 速度2.5', sec: 300, color: 'blue' }
+  ];
+
+  function $(sel) { return document.querySelector(sel); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function clampInt(v, a, b) { v = parseInt(v, 10); if (isNaN(v)) v = a; return Math.min(b, Math.max(a, v)); }
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+  }
+
+  /* ---------- 数据持久化（仅本机，天然不互通） ---------- */
+  function normalize(d) {
+    var items = Array.isArray(d.items) ? d.items : [];
+    items = items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it) {
+      return {
+        name: String(it.name || '项目'),
+        sec: clampInt(it.sec, 1, 35999),
+        color: COLORS[it.color] ? it.color : 'green'
+      };
+    });
+    if (!items.length) items = DEFAULT_ITEMS.map(function (x) { return { name: x.name, sec: x.sec, color: x.color }; });
+    return {
+      title: String(d.title || '我的训练'),
+      groups: clampInt(d.groups, 1, 99),
+      items: items
+    };
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var d = JSON.parse(raw);
+        if (d && Array.isArray(d.items) && d.items.length) return normalize(d);
+      }
+    } catch (e) { /* ignore */ }
+    return {
+      title: '1小时爬坡燃脂',
+      groups: 1,
+      items: DEFAULT_ITEMS.map(function (x) { return { name: x.name, sec: x.sec, color: x.color }; })
+    };
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+  }
+
+  var data = load();
+
+  function sumSec() {
+    var s = 0;
+    for (var i = 0; i < data.items.length; i++) s += data.items[i].sec;
+    return s;
+  }
+
+  /* ---------- 运行状态（全局时间轴，后台回来也不丢） ---------- */
+  var rt = {
+    active: false, paused: false,
+    startAt: 0, pausedAt: 0, pausedAccum: 0,
+    lastKey: null, lastBeepSec: null,
+    timer: null, wakeLock: null
+  };
+  var cur = null;
+
+  function locate(effMs) {
+    var cycleMs = sumSec() * 1000;
+    if (cycleMs <= 0) return null;
+    var totalMs = cycleMs * data.groups;
+    if (effMs >= totalMs) return { done: true };
+    var g = Math.floor(effMs / cycleMs);
+    if (g >= data.groups) g = data.groups - 1;
+    var pos = effMs - g * cycleMs;
+    for (var i = 0; i < data.items.length; i++) {
+      var itMs = data.items[i].sec * 1000;
+      if (pos < itMs) return { done: false, g: g, i: i, offset: pos, remainMs: itMs - pos };
+      pos -= itMs;
+    }
+    var last = data.items[data.items.length - 1];
+    return { done: false, g: g, i: data.items.length - 1, offset: 0, remainMs: 0, _last: last };
+  }
+
+  /* ---------- 音频（Web Audio 合成，无需音频文件） ---------- */
+  var actx = null;
+  function ensureAudio() {
+    try {
+      if (!actx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) actx = new AC();
+      }
+      if (actx && actx.state !== 'running') actx.resume();
+    } catch (e) { /* ignore */ }
+  }
+  function unlockAudio() {
+    ensureAudio();
+    try {
+      if (actx) {
+        if (actx.state !== 'running') actx.resume();
+        var buf = actx.createBuffer(1, 1, 22050);
+        var src = actx.createBufferSource();
+        src.buffer = buf;
+        src.connect(actx.destination);
+        src.start(0);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function tone(freq, delay, dur, vol, type) {
+    if (!actx) return;
+    try {
+      if (actx.state !== 'running') actx.resume();
+      var t0 = actx.currentTime + (delay || 0);
+      var osc = actx.createOscillator();
+      var g = actx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      var v = Math.min(0.9, vol || 0.2);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(v, t0 + 0.012);
+      g.gain.setValueAtTime(v, t0 + Math.max(0.06, dur - 0.04));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(actx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.06);
+    } catch (e) { /* ignore */ }
+  }
+  function playNotes(notes) {
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      tone(n[0], n[1], n[2], n[3], n[4] || 'sine');
+    }
+  }
+  function primeAudio() { unlockAudio(); tone(220, 0, 0.02, 0.0001, 'sine'); }
+  function beepTick() {
+    playNotes([[932, 0, 0.09, 0.22, 'triangle']]);
+  }
+  function beepDone() {
+    /* 叮-咚-叮-咚 双响 + 尾音拔高，够响够长 */
+    playNotes([
+      [1318.5, 0.00, 0.14, 0.60, 'sine'], [1318.5, 0.00, 0.14, 0.30, 'triangle'],
+      [987.8,  0.20, 0.24, 0.60, 'sine'], [987.8,  0.20, 0.24, 0.30, 'triangle'],
+      [1318.5, 0.56, 0.14, 0.60, 'sine'], [1318.5, 0.56, 0.14, 0.30, 'triangle'],
+      [987.8,  0.76, 0.26, 0.60, 'sine'], [987.8,  0.76, 0.26, 0.30, 'triangle'],
+      [1568.0, 1.10, 0.55, 0.55, 'sine'], [1568.0, 1.10, 0.55, 0.30, 'triangle']
+    ]);
+  }
+  function beepFinish() {
+    playNotes([
+      [659.3,  0.00, 0.20, 0.55, 'sine'], [659.3,  0.00, 0.20, 0.30, 'triangle'],
+      [784.0,  0.22, 0.20, 0.55, 'sine'], [784.0,  0.22, 0.20, 0.30, 'triangle'],
+      [1046.5, 0.44, 0.20, 0.60, 'sine'], [1046.5, 0.44, 0.20, 0.32, 'triangle'],
+      [1318.5, 0.66, 0.30, 0.60, 'sine'], [1318.5, 0.66, 0.30, 0.32, 'triangle'],
+      [1318.5, 1.06, 0.80, 0.60, 'sine'], [1318.5, 1.06, 0.80, 0.35, 'triangle']
+    ]);
+  }
+  function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } }
+
+  /* ---------- 屏幕常亮 ---------- */
+  function acquireWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !rt.wakeLock) {
+        navigator.wakeLock.request('screen').then(function (wl) {
+          rt.wakeLock = wl;
+          wl.addEventListener('release', function () { rt.wakeLock = null; });
+        }).catch(function () { rt.wakeLock = null; });
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function releaseWakeLock() {
+    try { if (rt.wakeLock) { rt.wakeLock.release(); rt.wakeLock = null; } } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- 到点大弹窗 ---------- */
+  var toastTimer = null;
+  function showToast(icon, title, sub, color) {
+    $('#alertIco').textContent = icon || '🔔';
+    $('#toastTitle').textContent = title || '';
+    $('#toastSub').textContent = sub || '';
+    $('#toastSub').style.display = sub ? 'block' : 'none';
+    $('#alertCard').style.borderTopColor = color || '#ee3a30';
+    var t = $('#toast');
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 5200);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('#toast').classList.remove('show');
+  }
+
+  /* ---------- 渲染 ---------- */
+  function buildSegs() {
+    var segs = $('#segs');
+    segs.innerHTML = '';
+    var items = data.items;
+    var groups = data.groups;
+    if (!items.length) return;
+    for (var g = 0; g < groups; g++) {
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var d = document.createElement('div');
+        d.className = 'seg';
+        d.style.flexGrow = String(Math.max(1, it.sec));
+        d.style.background = COLORS[it.color] || COLORS.green;
+        segs.appendChild(d);
+      }
+    }
+  }
+
+  function renderList() {
+    var list = $('#itemList');
+    list.innerHTML = '';
+    for (var idx = 0; idx < data.items.length; idx++) {
+      (function (i) {
+        var it = data.items[i];
+        var row = document.createElement('div');
+        row.className = 'item';
+        row.dataset.idx = String(i);
+        var color = COLORS[it.color] || COLORS.green;
+        row.style.setProperty('--c', color);
+        var active = !!(rt.active && cur && !cur.done && cur.i === i);
+        if (active) row.classList.add('active');
+
+        var dot = document.createElement('span');
+        dot.className = 'dot';
+        row.appendChild(dot);
+
+        var nm = document.createElement('span');
+        nm.className = 'name';
+        nm.textContent = it.name;
+        row.appendChild(nm);
+
+        var pill = document.createElement('span');
+        pill.className = 'pill';
+        pill.style.background = active ? '#fff' : color;
+        pill.style.color = active ? color : '#fff';
+        pill.textContent = (active && cur) ? fmt(Math.ceil(cur.remainMs / 1000)) : fmt(it.sec);
+        row.appendChild(pill);
+
+        var hd = document.createElement('span');
+        hd.className = 'handle';
+        hd.textContent = '≡';
+        row.appendChild(hd);
+
+        row.addEventListener('click', function () {
+          if (rt.active) return;
+          openEdit(i);
+        });
+        list.appendChild(row);
+      })(idx);
+    }
+    if (rt.active && cur && !cur.done) {
+      var activeEl = list.querySelector('.item.active');
+      if (activeEl && activeEl.scrollIntoView) {
+        setTimeout(function () {
+          try { activeEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
+        }, 80);
+      }
+    }
+    buildSegs();
+  }
+
+  function updateUI() {
+    var cycleSec = sumSec();
+    var totalMs = cycleSec * 1000 * data.groups;
+    var effMs = 0, info = null;
+
+    if (rt.active) {
+      var now = Date.now();
+      effMs = now - rt.startAt - rt.pausedAccum - (rt.paused ? (now - rt.pausedAt) : 0);
+      if (effMs < 0) effMs = 0;
+      if (effMs >= totalMs) { effMs = totalMs; info = null; }
+      else { info = locate(effMs); }
+    }
+    cur = info;
+
+    var pct = totalMs > 0 ? Math.min(100, effMs / totalMs * 100) : 0;
+    $('#veil').style.width = pct.toFixed(2) + '%';
+
+    var remainMs = Math.max(0, totalMs - effMs);
+    $('#topTotal').textContent = '(' + fmt(Math.ceil(remainMs / 1000)) + ')';
+
+    var tag = '';
+    if (rt.active && info && data.groups > 1) tag = '第 ' + (info.g + 1) + '/' + data.groups + ' 组';
+    if (rt.active && rt.paused) tag = tag ? tag + ' · 已暂停' : '已暂停';
+    $('#groupTag').textContent = tag;
+
+    var rows = document.querySelectorAll('#itemList .item');
+    for (var i = 0; i < rows.length; i++) {
+      var it = data.items[i];
+      if (!it) continue;
+      var row = rows[i];
+      var color = COLORS[it.color] || COLORS.green;
+      var isActive = !!(rt.active && info && info.i === i);
+      row.style.setProperty('--c', color);
+      row.classList.toggle('active', isActive);
+      var pill = row.querySelector('.pill');
+      if (pill) {
+        pill.style.background = isActive ? '#fff' : color;
+        pill.style.color = isActive ? color : '#fff';
+        pill.textContent = isActive ? fmt(Math.ceil(info.remainMs / 1000)) : fmt(it.sec);
+      }
+    }
+  }
+
+  /* ---------- 计时主循环 ---------- */
+  function startTimer() {
+    stopTimer();
+    rt.timer = setInterval(tick, 200);
+  }
+  function stopTimer() {
+    if (rt.timer) { clearInterval(rt.timer); rt.timer = null; }
+  }
+  function setBtn(text) { $('#btnStart').textContent = text; }
+
+  function tick() {
+    if (!rt.active || rt.paused) return;
+    var now = Date.now();
+    var totalMs = sumSec() * 1000 * data.groups;
+    var effMs = now - rt.startAt - rt.pausedAccum;
+
+    if (effMs >= totalMs) { finishAll(); return; }
+
+    var info = locate(effMs);
+    if (!info) return;
+    var key = info.g + '-' + info.i;
+
+    var secLeft = Math.ceil(info.remainMs / 1000);
+    if (secLeft >= 1 && secLeft <= 3) {
+      var tag = key + '-' + secLeft;
+      if (rt.lastBeepSec !== tag) { rt.lastBeepSec = tag; beepTick(); }
+    }
+
+    if (rt.lastKey === null) {
+      rt.lastKey = key;
+    } else if (rt.lastKey !== key) {
+      var prevKey = rt.lastKey;
+      rt.lastKey = key;
+      handleItemDone(prevKey, info);
+      updateUI();
+      renderList();
+      return;
+    }
+    updateUI();
+  }
+
+  function handleItemDone(prevKey, info) {
+    var parts = prevKey.split('-');
+    var pg = parseInt(parts[0], 10), pi = parseInt(parts[1], 10);
+    var prevItem = data.items[pi] || { name: '项目' };
+    var nextItem = data.items[info.i];
+    if (!nextItem) return;
+    var adjacent = (info.g === pg && info.i === pi + 1) || (info.g === pg + 1 && info.i === 0);
+    beepDone();
+    vibrate([200, 80, 200, 80, 300]);
+    var nc = COLORS[nextItem.color] || COLORS.green;
+    if (adjacent) {
+      showToast('✅', prevItem.name + ' 完成', '下一项：' + nextItem.name + ' · ' + fmt(nextItem.sec), nc);
+    } else {
+      showToast('⏩', '已跳至：' + nextItem.name, '剩余 ' + fmt(Math.ceil(info.remainMs / 1000)), nc);
+    }
+  }
+
+  /* ---------- 开始 / 暂停 / 继续 / 重置 / 完成 ---------- */
+  function onStartClick() {
+    primeAudio();
+    if (!rt.active) {
+      if (!data.items.length) { showToast('⚠️', '请先添加锻炼项目', '', '#F6C527'); return; }
+      rt.active = true; rt.paused = false;
+      rt.startAt = Date.now(); rt.pausedAccum = 0; rt.pausedAt = 0;
+      rt.lastKey = null; rt.lastBeepSec = null;
+      $('#app').classList.add('running');
+      $('#btnReset').classList.remove('hidden');
+      setBtn('暂停');
+      acquireWakeLock();
+      startTimer();
+      updateUI();
+      renderList();
+    } else if (rt.paused) {
+      resume();
+    } else {
+      pause();
+    }
+  }
+
+  function pause() {
+    if (!rt.active || rt.paused) return;
+    rt.paused = true;
+    rt.pausedAt = Date.now();
+    stopTimer();
+    releaseWakeLock();
+    setBtn('继续');
+    updateUI();
+    renderList();
+  }
+
+  function resume() {
+    if (!rt.active || !rt.paused) return;
+    rt.pausedAccum += Date.now() - rt.pausedAt;
+    rt.pausedAt = 0;
+    rt.paused = false;
+    setBtn('暂停');
+    acquireWakeLock();
+    startTimer();
+    updateUI();
+    renderList();
+  }
+
+  function resetAll() {
+    stopTimer();
+    releaseWakeLock();
+    rt.active = false; rt.paused = false;
+    rt.startAt = 0; rt.pausedAt = 0; rt.pausedAccum = 0;
+    rt.lastKey = null; rt.lastBeepSec = null;
+    $('#app').classList.remove('running');
+    $('#btnReset').classList.add('hidden');
+    setBtn('开始');
+    $('#finishMask').classList.remove('show');
+    hideToast();
+    updateUI();
+    renderList();
+  }
+
+  function finishAll() {
+    stopTimer();
+    releaseWakeLock();
+    rt.active = false; rt.paused = false;
+    rt.lastKey = null; rt.lastBeepSec = null;
+    $('#app').classList.remove('running');
+    $('#btnReset').classList.add('hidden');
+    setBtn('开始');
+    $('#finishDesc').textContent = data.title + ' ｜ ' + data.groups + ' 组 × ' + data.items.length + ' 项 ｜ 总时长 ' + fmt(sumSec() * data.groups);
+    $('#finishMask').classList.add('show');
+    beepFinish();
+    vibrate([220, 90, 220, 90, 320]);
+    updateUI();
+    renderList();
+  }
+
+  /* ---------- 编辑项目弹窗 ---------- */
+  var editIdx = -1;
+
+  function syncEditColor() {
+    var dots = document.querySelectorAll('#eColors .c-dot');
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle('selected', editIdx >= 0 && dots[i].dataset.color === data.items[editIdx].color);
+    }
+  }
+  function updateEditButtons() {
+    var len = data.items.length;
+    $('#eUp').disabled = editIdx <= 0;
+    $('#eDown').disabled = editIdx < 0 || editIdx >= len - 1;
+    $('#eDel').disabled = len <= 1;
+  }
+  function openEdit(idx) {
+    if (idx < 0 || idx >= data.items.length) return;
+    editIdx = idx;
+    var it = data.items[idx];
+    $('#eName').value = it.name;
+    $('#eMin').value = Math.floor(it.sec / 60);
+    $('#eSec').value = it.sec % 60;
+    syncEditColor();
+    updateEditButtons();
+    $('#editMask').classList.add('show');
+  }
+  function closeEdit() {
+    if (editIdx >= 0 && data.items[editIdx]) {
+      var it = data.items[editIdx];
+      if (!String(it.name || '').trim()) { it.name = '项目'; save(); }
+    }
+    editIdx = -1;
+    $('#editMask').classList.remove('show');
+    renderList();
+    updateUI();
+  }
+
+  function addItem() {
+    if (rt.active) return;
+    var order = ['green', 'yellow', 'red', 'blue', 'purple'];
+    data.items.push({ name: '新项目', sec: 300, color: order[data.items.length % order.length] });
+    save();
+    renderList();
+    openEdit(data.items.length - 1);
+    setTimeout(function () {
+      var inp = $('#eName');
+      try { inp.focus(); inp.select(); } catch (e) { /* ignore */ }
+    }, 80);
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  $('#btnStart').addEventListener('click', onStartClick);
+  $('#btnReset').addEventListener('click', resetAll);
+  $('#btnAdd').addEventListener('click', addItem);
+  $('#toast').addEventListener('click', hideToast);
+
+  $('#titleInput').addEventListener('input', function () {
+    if (rt.active) return;
+    data.title = this.value;
+    save();
+  });
+  $('#groupsInput').addEventListener('input', function () {
+    if (rt.active) return;
+    var v = parseInt(this.value, 10);
+    if (isNaN(v)) return;
+    v = Math.min(99, Math.max(1, v));
+    data.groups = v;
+    save();
+    renderList();
+    updateUI();
+  });
+  $('#groupsInput').addEventListener('blur', function () {
+    this.value = data.groups;
+  });
+
+  $('#eClose').addEventListener('click', closeEdit);
+  $('#eDone').addEventListener('click', closeEdit);
+  $('#editMask').addEventListener('click', function (e) {
+    if (e.target === this) closeEdit();
+  });
+
+  $('#eName').addEventListener('input', function () {
+    if (editIdx < 0) return;
+    data.items[editIdx].name = this.value;
+    save();
+    renderList();
+  });
+  function onDurInput() {
+    if (editIdx < 0) return;
+    var m = parseInt($('#eMin').value, 10); if (isNaN(m) || m < 0) m = 0; if (m > 999) m = 999;
+    var s = parseInt($('#eSec').value, 10); if (isNaN(s) || s < 0) s = 0; if (s > 59) s = 59;
+    data.items[editIdx].sec = Math.max(1, m * 60 + s);
+    save();
+    renderList();
+  }
+  $('#eMin').addEventListener('input', onDurInput);
+  $('#eSec').addEventListener('input', onDurInput);
+  $('#eColors').addEventListener('click', function (e) {
+    var d = e.target.closest ? e.target.closest('.c-dot') : null;
+    if (!d || editIdx < 0) return;
+    data.items[editIdx].color = d.dataset.color;
+    save();
+    renderList();
+    syncEditColor();
+  });
+  $('#eUp').addEventListener('click', function () {
+    if (editIdx <= 0) return;
+    var i = editIdx, j = i - 1;
+    var tmp = data.items[i]; data.items[i] = data.items[j]; data.items[j] = tmp;
+    editIdx = j;
+    save(); renderList(); updateEditButtons();
+  });
+  $('#eDown').addEventListener('click', function () {
+    if (editIdx < 0 || editIdx >= data.items.length - 1) return;
+    var i = editIdx, j = i + 1;
+    var tmp = data.items[i]; data.items[i] = data.items[j]; data.items[j] = tmp;
+    editIdx = j;
+    save(); renderList(); updateEditButtons();
+  });
+  $('#eDel').addEventListener('click', function () {
+    if (editIdx < 0 || data.items.length <= 1) return;
+    data.items.splice(editIdx, 1);
+    save();
+    closeEdit();
+  });
+
+  $('#finDone').addEventListener('click', function () {
+    $('#finishMask').classList.remove('show');
+    resetAll();
+  });
+  $('#finishMask').addEventListener('click', function (e) {
+    if (e.target === this) $('#finDone').click();
+  });
+
+  $('#btnTestSound').addEventListener('click', function () {
+    var btn = this;
+    unlockAudio();
+    beepDone();
+    vibrate([200, 80, 200, 80, 300]);
+    btn.textContent = '🔊 正在试听…（没听到请检查媒体音量/静音键）';
+    setTimeout(function () { btn.textContent = '🔊 点我试听提示音'; }, 2200);
+  });
+  document.addEventListener('pointerdown', function () { unlockAudio(); }, { once: true });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      unlockAudio();
+      if (rt.active && !rt.paused) {
+        acquireWakeLock();
+        tick();
+      }
+    }
+  });
+
+  /* ---------- 启动 ---------- */
+  function init() {
+    $('#titleInput').value = data.title;
+    $('#groupsInput').value = data.groups;
+    renderList();
+    updateUI();
+  }
+  init();
+})();
+</script>
+</body>
+</html>
