@@ -204,6 +204,22 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
 .dialog.finish h2{font-size:22px;font-weight:800;margin:8px 0 8px}
 .dialog.finish p{font-size:13.5px;color:#7a818b;line-height:1.65;margin:0 0 6px}
 
+/* ---------- 继续上次锻炼弹窗 ---------- */
+.dialog.resume{text-align:center;padding:24px 20px 20px}
+.res-ico{font-size:44px;line-height:1.1}
+.dialog.resume h2{font-size:20px;font-weight:800;margin:8px 0 4px}
+.res-name{font-size:14px;color:#7a818b;font-weight:600;margin:0 0 14px;line-height:1.4}
+.res-box{background:#f6f8fb;border-radius:16px;padding:14px 12px;margin-bottom:8px}
+.res-line{font-size:15px;font-weight:800;color:#1c1f24;line-height:1.55;word-break:break-word}
+.res-sub{font-size:12.5px;color:#8a9099;margin-top:7px;line-height:1.65}
+.ghost{
+  width:100%;margin-top:10px;border:1.5px solid #e2e7ee;border-radius:14px;
+  padding:11px;background:#fff;color:#444;font-size:15px;font-weight:600;
+  cursor:pointer;font-family:inherit;
+}
+.ghost:active{background:#f7f9fb}
+.dialog.resume .primary{margin-top:14px}
+
 /* ---------- 到点大弹窗 ---------- */
 .alert-wrap{
   position:fixed;inset:0;z-index:80;
@@ -298,6 +314,21 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   </div>
 </div>
 
+<!-- 继续上次锻炼弹窗 -->
+<div class="mask" id="resumeMask">
+  <div class="dialog resume">
+    <div class="res-ico">⏸️</div>
+    <h2>发现未完成的锻炼</h2>
+    <p class="res-name" id="resName"></p>
+    <div class="res-box">
+      <div class="res-line" id="resWhere"></div>
+      <div class="res-sub" id="resSub"></div>
+    </div>
+    <button class="primary" id="resContinue">继续上次</button>
+    <button class="ghost" id="resRestart">重新开始（从第 1 项）</button>
+  </div>
+</div>
+
 <!-- 全部完成弹窗 -->
 <div class="mask" id="finishMask">
   <div class="dialog finish">
@@ -323,6 +354,8 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   'use strict';
 
   var KEY = 'loop_timer_v1';
+  var SESSION_KEY = 'loop_timer_session_v1';
+  var pendingResume = null;
   var COLORS = { green: '#8DC63F', yellow: '#F6C527', red: '#E23B34', blue: '#21A6E8', purple: '#9C6ADE' };
   var DEFAULT_ITEMS = [
     { name: '热身 坡度2 速度4', sec: 300, color: 'green' },
@@ -380,36 +413,74 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
 
   var data = load();
 
-  function sumSec() {
+  function sumSecOf(d) {
     var s = 0;
-    for (var i = 0; i < data.items.length; i++) s += data.items[i].sec;
+    for (var i = 0; i < d.items.length; i++) s += d.items[i].sec;
     return s;
   }
+  function sumSec() { return sumSecOf(data); }
 
   /* ---------- 运行状态（全局时间轴，后台回来也不丢） ---------- */
   var rt = {
-    active: false, paused: false,
+    active: false, paused: false, hiddenPause: false,
     startAt: 0, pausedAt: 0, pausedAccum: 0,
-    lastKey: null, lastBeepSec: null,
+    lastKey: null, lastBeepSec: null, lastSavedSec: -1,
     timer: null, wakeLock: null
   };
   var cur = null;
 
-  function locate(effMs) {
-    var cycleMs = sumSec() * 1000;
+  /* ---------- 会话存档：意外退出 / 刷新后可恢复 ---------- */
+  function saveSession() {
+    try {
+      if (!rt.active) { localStorage.removeItem(SESSION_KEY); return; }
+      var eff = rt.paused
+        ? (rt.pausedAt - rt.startAt - rt.pausedAccum)
+        : (Date.now() - rt.startAt - rt.pausedAccum);
+      var totalMs = sumSec() * 1000 * data.groups;
+      if (eff <= 0 || eff >= totalMs) { localStorage.removeItem(SESSION_KEY); return; }
+      var snap = {
+        v: 1,
+        savedAt: Date.now(),
+        effMs: Math.round(eff),
+        paused: !!rt.paused,
+        data: {
+          title: data.title,
+          groups: data.groups,
+          items: data.items.map(function (it) { return { name: it.name, sec: it.sec, color: it.color }; })
+        }
+      };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(snap));
+    } catch (e) { /* ignore */ }
+  }
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
+  }
+  function readSession() {
+    try {
+      var raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (!s || typeof s !== 'object' || !s.data || !Array.isArray(s.data.items)) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+
+  function locate(effMs, d) {
+    d = d || data;
+    var cycleMs = sumSecOf(d) * 1000;
     if (cycleMs <= 0) return null;
-    var totalMs = cycleMs * data.groups;
+    var totalMs = cycleMs * d.groups;
     if (effMs >= totalMs) return { done: true };
     var g = Math.floor(effMs / cycleMs);
-    if (g >= data.groups) g = data.groups - 1;
+    if (g >= d.groups) g = d.groups - 1;
     var pos = effMs - g * cycleMs;
-    for (var i = 0; i < data.items.length; i++) {
-      var itMs = data.items[i].sec * 1000;
+    for (var i = 0; i < d.items.length; i++) {
+      var itMs = d.items[i].sec * 1000;
       if (pos < itMs) return { done: false, g: g, i: i, offset: pos, remainMs: itMs - pos };
       pos -= itMs;
     }
-    var last = data.items[data.items.length - 1];
-    return { done: false, g: g, i: data.items.length - 1, offset: 0, remainMs: 0, _last: last };
+    var last = d.items[d.items.length - 1];
+    return { done: false, g: g, i: d.items.length - 1, offset: 0, remainMs: 0, _last: last };
   }
 
   /* ---------- 音频（Web Audio 合成，无需音频文件） ---------- */
@@ -653,6 +724,9 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
 
     if (effMs >= totalMs) { finishAll(); return; }
 
+    var wholeSec = Math.floor(effMs / 1000);
+    if (wholeSec !== rt.lastSavedSec) { rt.lastSavedSec = wholeSec; saveSession(); }
+
     var info = locate(effMs);
     if (!info) return;
     var key = info.g + '-' + info.i;
@@ -694,20 +768,26 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   }
 
   /* ---------- 开始 / 暂停 / 继续 / 重置 / 完成 ---------- */
+  function startFresh() {
+    if (!data.items.length) return;
+    rt.active = true; rt.paused = false; rt.hiddenPause = false;
+    rt.startAt = Date.now(); rt.pausedAccum = 0; rt.pausedAt = 0;
+    rt.lastKey = null; rt.lastBeepSec = null; rt.lastSavedSec = -1;
+    $('#app').classList.add('running');
+    $('#btnReset').classList.remove('hidden');
+    setBtn('暂停');
+    acquireWakeLock();
+    startTimer();
+    updateUI();
+    renderList();
+    saveSession();
+  }
+
   function onStartClick() {
     primeAudio();
     if (!rt.active) {
       if (!data.items.length) { showToast('⚠️', '请先添加锻炼项目', '', '#F6C527'); return; }
-      rt.active = true; rt.paused = false;
-      rt.startAt = Date.now(); rt.pausedAccum = 0; rt.pausedAt = 0;
-      rt.lastKey = null; rt.lastBeepSec = null;
-      $('#app').classList.add('running');
-      $('#btnReset').classList.remove('hidden');
-      setBtn('暂停');
-      acquireWakeLock();
-      startTimer();
-      updateUI();
-      renderList();
+      startFresh();
     } else if (rt.paused) {
       resume();
     } else {
@@ -718,10 +798,12 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function pause() {
     if (!rt.active || rt.paused) return;
     rt.paused = true;
+    rt.hiddenPause = false;
     rt.pausedAt = Date.now();
     stopTimer();
     releaseWakeLock();
     setBtn('继续');
+    saveSession();
     updateUI();
     renderList();
   }
@@ -731,9 +813,11 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     rt.pausedAccum += Date.now() - rt.pausedAt;
     rt.pausedAt = 0;
     rt.paused = false;
+    rt.hiddenPause = false;
     setBtn('暂停');
     acquireWakeLock();
     startTimer();
+    saveSession();
     updateUI();
     renderList();
   }
@@ -741,14 +825,15 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function resetAll() {
     stopTimer();
     releaseWakeLock();
-    rt.active = false; rt.paused = false;
+    rt.active = false; rt.paused = false; rt.hiddenPause = false;
     rt.startAt = 0; rt.pausedAt = 0; rt.pausedAccum = 0;
-    rt.lastKey = null; rt.lastBeepSec = null;
+    rt.lastKey = null; rt.lastBeepSec = null; rt.lastSavedSec = -1;
     $('#app').classList.remove('running');
     $('#btnReset').classList.add('hidden');
     setBtn('开始');
     $('#finishMask').classList.remove('show');
     hideToast();
+    clearSession();
     updateUI();
     renderList();
   }
@@ -756,8 +841,8 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function finishAll() {
     stopTimer();
     releaseWakeLock();
-    rt.active = false; rt.paused = false;
-    rt.lastKey = null; rt.lastBeepSec = null;
+    rt.active = false; rt.paused = false; rt.hiddenPause = false;
+    rt.lastKey = null; rt.lastBeepSec = null; rt.lastSavedSec = -1;
     $('#app').classList.remove('running');
     $('#btnReset').classList.add('hidden');
     setBtn('开始');
@@ -765,8 +850,94 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     $('#finishMask').classList.add('show');
     beepFinish();
     vibrate([220, 90, 220, 90, 320]);
+    clearSession();
     updateUI();
     renderList();
+  }
+
+  /* ---------- 继续上次锻炼弹窗 ---------- */
+  function fmtWhen(ts) {
+    var d = new Date(ts), now = new Date();
+    var sameDay = d.toDateString() === now.toDateString();
+    var t = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return sameDay ? ('今天 ' + t) : ((d.getMonth() + 1) + '月' + d.getDate() + '日 ' + t);
+  }
+
+  function fillResumePrompt(d, effMs, savedAt) {
+    var info = locate(effMs, d);
+    var totalMs = sumSecOf(d) * 1000 * d.groups;
+    if (!info || info.done || !d.items[info.i]) return false;
+    var it = d.items[info.i];
+    var remainMs = Math.max(0, totalMs - effMs);
+    $('#resName').textContent = d.title || '我的训练';
+    $('#resWhere').textContent = '上次停在 第 ' + (info.g + 1) + '/' + d.groups + ' 组 · 第 ' + (info.i + 1) + ' 项「' + it.name + '」· 该项还剩 ' + fmt(Math.ceil(info.remainMs / 1000));
+    $('#resSub').textContent = '已练 ' + fmt(Math.floor(effMs / 1000)) + ' / 总时长 ' + fmt(Math.floor(totalMs / 1000)) + ' · 总剩余 ' + fmt(Math.ceil(remainMs / 1000)) + ' · 离开时间 ' + fmtWhen(savedAt);
+    $('#resContinue').textContent = '继续上次（剩余 ' + fmt(Math.ceil(remainMs / 1000)) + '）';
+    return true;
+  }
+
+  function showResumePrompt(kind, d, effMs, savedAt, session) {
+    if (!fillResumePrompt(d, effMs, savedAt)) { clearSession(); return; }
+    pendingResume = { kind: kind, session: session || null };
+    $('#resumeMask').classList.add('show');
+  }
+
+  function onResumeContinue() {
+    if (!pendingResume) { $('#resumeMask').classList.remove('show'); return; }
+    var pr = pendingResume;
+    pendingResume = null;
+    $('#resumeMask').classList.remove('show');
+    primeAudio();
+    if (pr.kind === 'storage' && pr.session) {
+      var s = pr.session;
+      data = normalize(s.data);
+      save();
+      $('#titleInput').value = data.title;
+      $('#groupsInput').value = data.groups;
+      var eff = Math.max(0, Number(s.effMs) || 0);
+      rt.active = true; rt.paused = false; rt.hiddenPause = false;
+      rt.startAt = Date.now() - eff; rt.pausedAccum = 0; rt.pausedAt = 0;
+      rt.lastKey = null; rt.lastBeepSec = null; rt.lastSavedSec = -1;
+      $('#app').classList.add('running');
+      $('#btnReset').classList.remove('hidden');
+      setBtn('暂停');
+      acquireWakeLock();
+      startTimer();
+      updateUI();
+      renderList();
+      saveSession();
+    } else {
+      rt.hiddenPause = false;
+      resume();
+    }
+  }
+
+  function onResumeRestart() {
+    pendingResume = null;
+    $('#resumeMask').classList.remove('show');
+    primeAudio();
+    clearSession();
+    resetAll();
+    startFresh();
+  }
+
+  function checkStoredSession() {
+    var s = readSession();
+    if (!s) return;
+    var nd;
+    try { nd = normalize(s.data); } catch (e) { clearSession(); return; }
+    var totalMs = sumSecOf(nd) * 1000 * nd.groups;
+    var eff = Number(s.effMs) || 0;
+    if (!totalMs || eff < 1000 || eff >= totalMs) { clearSession(); return; }
+    showResumePrompt('storage', nd, eff, s.savedAt || Date.now(), s);
+  }
+
+  function onVisibleAfterHidePause() {
+    var eff = rt.pausedAt - rt.startAt - rt.pausedAccum;
+    var totalMs = sumSec() * 1000 * data.groups;
+    if (!(eff >= 1000) || eff >= totalMs) { resume(); return; }
+    setBtn('继续');
+    showResumePrompt('memory', data, eff, Date.now(), null);
   }
 
   /* ---------- 编辑项目弹窗 ---------- */
@@ -911,16 +1082,37 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     btn.textContent = '🔊 正在试听…（没听到请检查媒体音量/静音键）';
     setTimeout(function () { btn.textContent = '🔊 点我试听提示音'; }, 2200);
   });
+  $('#resContinue').addEventListener('click', onResumeContinue);
+  $('#resRestart').addEventListener('click', onResumeRestart);
+
   document.addEventListener('pointerdown', function () { unlockAudio(); }, { once: true });
 
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') {
-      unlockAudio();
+    if (document.visibilityState === 'hidden') {
+      // 离开页面 = 冻结在上次进度，避免后台悄悄走表；同时存档
       if (rt.active && !rt.paused) {
-        acquireWakeLock();
-        tick();
+        rt.paused = true;
+        rt.pausedAt = Date.now();
+        rt.hiddenPause = true;
+        stopTimer();
+        releaseWakeLock();
+        saveSession();
       }
+      return;
     }
+    unlockAudio();
+    if (rt.active && rt.paused && rt.hiddenPause) {
+      onVisibleAfterHidePause();
+      return;
+    }
+    if (rt.active && !rt.paused) {
+      acquireWakeLock();
+      tick();
+    }
+  });
+
+  window.addEventListener('pagehide', function () {
+    if (rt.active) saveSession();
   });
 
   /* ---------- 启动 ---------- */
@@ -929,6 +1121,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     $('#groupsInput').value = data.groups;
     renderList();
     updateUI();
+    checkStoredSession();
   }
   init();
 })();
