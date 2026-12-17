@@ -183,9 +183,11 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   width:28px;height:28px;border-radius:50%;border:none;background:#f1f3f6;
   color:#8a9099;font-size:16px;line-height:1;cursor:pointer;flex:none;padding:0;
 }
-.plan-del:disabled{opacity:.3;pointer-events:none}
+.plan-del.dim{opacity:.35}
 .drawer-add{margin-top:0;flex:none}
-.drawer-tip{font-size:11px;color:#a9afb9;text-align:center;margin-top:10px;flex:none}
+.add-btn.dim{opacity:.45}
+.drawer-tip{font-size:11px;color:#a9afb9;text-align:center;margin-top:10px;flex:none;line-height:1.5}
+.drawer-tip.warn{color:#ee3a30;font-weight:600}
 
 /* ---------- 通用弹窗 ---------- */
 .mask{
@@ -343,7 +345,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     </div>
     <div class="drawer-list" id="planList"></div>
     <button class="add-btn drawer-add" id="btnAddPlan">＋ 新建计划</button>
-    <div class="drawer-tip">点计划即可切换 · 点右侧 × 删除</div>
+    <div class="drawer-tip" id="drawerTip">点计划即可切换 · 点右侧 × 删除</div>
   </aside>
 </div>
 
@@ -1089,7 +1091,8 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
         del.type = 'button';
         del.textContent = '×';
         del.setAttribute('aria-label', '删除计划');
-        del.disabled = running || plans.length <= 1;
+        del.disabled = false;
+        if (running || plans.length <= 1) del.classList.add('dim');
         del.addEventListener('click', function (ev) {
           ev.stopPropagation();
           deletePlan(p.id);
@@ -1101,7 +1104,12 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
       })(plans[i]);
     }
     var addBtn = $('#btnAddPlan');
-    if (addBtn) addBtn.disabled = running;
+    if (addBtn) { addBtn.disabled = false; addBtn.classList.toggle('dim', running); }
+    var tip = $('#drawerTip');
+    if (tip) {
+      tip.textContent = running ? '当前计时还没结束：先点左上角 ↺ 重置计时，再来新建 / 切换 / 删除计划' : '点计划即可切换 · 点右侧 × 删除';
+      tip.classList.toggle('warn', running);
+    }
   }
 
   function openDrawer() {
@@ -1115,7 +1123,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function selectPlan(id) {
     if (rt.active) {
       closeDrawer();
-      showToast('⚠️', '计时正在进行', '请先重置或完成当前计时，再切换计划', '#F6C527');
+      showToast('⚠️', '当前计时还没结束', '先点左上角 ↺ 重置计时，再切换计划', '#F6C527');
       return;
     }
     var p = getPlan(id);
@@ -1133,7 +1141,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function createPlan() {
     if (rt.active) {
       closeDrawer();
-      showToast('⚠️', '计时正在进行', '请先重置或完成当前计时，再新建计划', '#F6C527');
+      showToast('⚠️', '当前计时还没结束', '先点左上角 ↺ 重置计时，再新建计划', '#F6C527');
       return;
     }
     var n = 1, title;
@@ -1160,10 +1168,13 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function deletePlan(id) {
     if (rt.active) {
       closeDrawer();
-      showToast('⚠️', '计时正在进行', '请先重置或完成当前计时，再删除计划', '#F6C527');
+      showToast('⚠️', '当前计时还没结束', '先点左上角 ↺ 重置计时，再删除计划', '#F6C527');
       return;
     }
-    if (plans.length <= 1) return;
+    if (plans.length <= 1) {
+      showToast('ℹ️', '至少保留 1 个计划', '可以新建一个计划，再删这个', '#21A6E8');
+      return;
+    }
     var p = getPlan(id);
     if (!p) return;
     var ok = false;
