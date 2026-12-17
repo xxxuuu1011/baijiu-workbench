@@ -139,6 +139,53 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
 .app.running .field input{pointer-events:none}
 .app.running .add-btn{opacity:.4;pointer-events:none}
 .app.running .handle{opacity:.35}
+.add-btn:disabled{opacity:.4;pointer-events:none}
+
+/* ---------- 左侧计划菜单 ---------- */
+.drawer-mask{
+  position:fixed;inset:0;z-index:70;
+  background:rgba(15,23,42,0);opacity:0;pointer-events:none;
+  transition:opacity .22s ease,background .22s ease;
+}
+.drawer-mask.show{
+  opacity:1;pointer-events:auto;
+  background:rgba(15,23,42,.45);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.drawer{
+  position:absolute;left:max(0px, calc(50vw - 230px));top:0;bottom:0;
+  width:78%;max-width:300px;
+  background:#f7f9fc;border-radius:0 22px 22px 0;
+  padding:20px 16px 18px;
+  box-shadow:8px 0 30px rgba(15,25,50,.22);
+  transform:translateX(-106%);
+  transition:transform .24s cubic-bezier(.2,.9,.3,1);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.drawer-mask.show .drawer{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;flex:none}
+.drawer-title{font-size:18px;font-weight:800;color:#14181d;letter-spacing:.3px}
+.drawer-list{flex:1;overflow-y:auto;margin:14px -4px 12px;padding:0 4px;-webkit-overflow-scrolling:touch}
+.plan-item{
+  display:flex;align-items:center;gap:8px;
+  background:#fff;border-radius:14px;padding:12px 10px 12px 14px;
+  margin-bottom:10px;cursor:pointer;border:1.5px solid transparent;
+  box-shadow:0 1px 6px rgba(30,50,90,.05);transition:border-color .2s,background .2s;
+}
+.plan-item:active{background:#f6f8fb}
+.plan-item.current{border-color:#ee3a30;background:#fff5f4}
+.plan-main{flex:1;min-width:0}
+.plan-name{font-size:15px;font-weight:700;color:#1f2329;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plan-item.current .plan-name{color:#ee3a30}
+.plan-meta{font-size:11.5px;color:#9aa1ab;margin-top:3px;line-height:1.3}
+.plan-cur{flex:none;font-size:11px;font-weight:700;color:#ee3a30;background:rgba(238,58,48,.12);padding:2px 8px;border-radius:999px}
+.plan-del{
+  width:28px;height:28px;border-radius:50%;border:none;background:#f1f3f6;
+  color:#8a9099;font-size:16px;line-height:1;cursor:pointer;flex:none;padding:0;
+}
+.plan-del:disabled{opacity:.3;pointer-events:none}
+.drawer-add{margin-top:0;flex:none}
+.drawer-tip{font-size:11px;color:#a9afb9;text-align:center;margin-top:10px;flex:none}
 
 /* ---------- 通用弹窗 ---------- */
 .mask{
@@ -250,6 +297,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
 <div class="app" id="app">
 
   <header class="topbar">
+    <button class="icon-btn" id="btnMenu" aria-label="计划菜单">☰</button>
     <button class="icon-btn hidden" id="btnReset" aria-label="重置计时">↺</button>
     <div class="top-mid">
       <div class="top-title" id="topTitle">循环计时器 <span id="topTotal">(1:00:00)</span></div>
@@ -284,6 +332,19 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     数据只存在本机浏览器，分享给朋友后各存各的、互不互通<br>
     点击项目可改名称 / 时长 / 颜色 / 顺序
   </div>
+</div>
+
+<!-- 左侧计划菜单 -->
+<div class="drawer-mask" id="drawerMask">
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">我的计划</div>
+      <button class="x" id="drawerClose" aria-label="关闭菜单">×</button>
+    </div>
+    <div class="drawer-list" id="planList"></div>
+    <button class="add-btn drawer-add" id="btnAddPlan">＋ 新建计划</button>
+    <div class="drawer-tip">点计划即可切换 · 点右侧 × 删除</div>
+  </aside>
 </div>
 
 <!-- 编辑项目弹窗 -->
@@ -353,7 +414,8 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
 (function () {
   'use strict';
 
-  var KEY = 'loop_timer_v1';
+  var KEY = 'loop_timer_v1'; /* 旧版单计划存档键，仅用于迁移 */
+  var PLANS_KEY = 'loop_timer_plans_v2';
   var SESSION_KEY = 'loop_timer_session_v1';
   var pendingResume = null;
   var COLORS = { green: '#8DC63F', yellow: '#F6C527', red: '#E23B34', blue: '#21A6E8', purple: '#9C6ADE' };
@@ -387,31 +449,71 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
       };
     });
     if (!items.length) items = DEFAULT_ITEMS.map(function (x) { return { name: x.name, sec: x.sec, color: x.color }; });
-    return {
+    var out = {
       title: String(d.title || '我的训练'),
       groups: clampInt(d.groups, 1, 99),
       items: items
     };
-  }
-  function load() {
-    try {
-      var raw = localStorage.getItem(KEY);
-      if (raw) {
-        var d = JSON.parse(raw);
-        if (d && Array.isArray(d.items) && d.items.length) return normalize(d);
-      }
-    } catch (e) { /* ignore */ }
-    return {
-      title: '1小时爬坡燃脂',
-      groups: 1,
-      items: DEFAULT_ITEMS.map(function (x) { return { name: x.name, sec: x.sec, color: x.color }; })
-    };
-  }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+    if (d && typeof d.id === 'string' && d.id) out.id = d.id;
+    return out;
   }
 
-  var data = load();
+  function genId() {
+    return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 10000).toString(36);
+  }
+
+  /* ---------- 多计划存储：plans 数组 + 当前选中 currentId ---------- */
+  var plans = [];
+  var currentId = null;
+  var data = null;
+
+  function getPlan(id) {
+    for (var i = 0; i < plans.length; i++) if (plans[i].id === id) return plans[i];
+    return null;
+  }
+  function getCurrentPlan() {
+    var p = getPlan(currentId);
+    if (!p) { p = plans[0]; currentId = p.id; }
+    return p;
+  }
+  function loadStore() {
+    var loaded = false;
+    try {
+      var raw = localStorage.getItem(PLANS_KEY);
+      if (raw) {
+        var st = JSON.parse(raw);
+        if (st && Array.isArray(st.plans) && st.plans.length) {
+          var arr = st.plans.filter(function (p) { return p && typeof p === 'object'; }).map(function (p) { return normalize(p); });
+          if (arr.length) { plans = arr; currentId = st.currentId || null; loaded = true; }
+        }
+      }
+    } catch (e) { loaded = false; }
+    if (!loaded) {
+      /* 旧版单计划数据迁移为第 1 个计划 */
+      try {
+        var rawOld = localStorage.getItem(KEY);
+        if (rawOld) {
+          var od = JSON.parse(rawOld);
+          if (od && Array.isArray(od.items) && od.items.length) {
+            plans = [normalize(od)];
+            loaded = true;
+          }
+        }
+      } catch (e) { /* ignore */ }
+      if (!loaded) plans = [normalize({ title: '1小时爬坡燃脂', groups: 1, items: DEFAULT_ITEMS })];
+    }
+    for (var i = 0; i < plans.length; i++) { if (!plans[i].id) plans[i].id = genId(); }
+    if (!getPlan(currentId)) currentId = plans[0].id;
+    data = getCurrentPlan();
+    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    save();
+  }
+  function save() {
+    try { localStorage.setItem(PLANS_KEY, JSON.stringify({ v: 2, currentId: currentId, plans: plans })); } catch (e) { /* ignore */ }
+    renderSidebar();
+  }
+
+  loadStore();
 
   function sumSecOf(d) {
     var s = 0;
@@ -443,6 +545,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
         savedAt: Date.now(),
         effMs: Math.round(eff),
         paused: !!rt.paused,
+        planId: data.id || null,
         data: {
           title: data.title,
           groups: data.groups,
@@ -890,7 +993,17 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     primeAudio();
     if (pr.kind === 'storage' && pr.session) {
       var s = pr.session;
-      data = normalize(s.data);
+      var restored = normalize(s.data);
+      var pid = (typeof s.planId === 'string' && s.planId) ? s.planId : (restored.id || genId());
+      restored.id = pid;
+      var exist = getPlan(pid);
+      if (exist) {
+        for (var pi = 0; pi < plans.length; pi++) { if (plans[pi].id === pid) { plans[pi] = restored; break; } }
+      } else {
+        plans.push(restored);
+      }
+      currentId = pid;
+      data = restored;
       save();
       $('#titleInput').value = data.title;
       $('#groupsInput').value = data.groups;
@@ -938,6 +1051,135 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
     if (!(eff >= 1000) || eff >= totalMs) { resume(); return; }
     setBtn('继续');
     showResumePrompt('memory', data, eff, Date.now(), null);
+  }
+
+  /* ---------- 左侧计划菜单 ---------- */
+  function renderSidebar() {
+    var list = $('#planList');
+    if (!list) return;
+    var running = !!(rt && rt.active);
+    list.innerHTML = '';
+    for (var i = 0; i < plans.length; i++) {
+      (function (p) {
+        var row = document.createElement('div');
+        row.className = 'plan-item' + (p.id === currentId ? ' current' : '');
+        row.style.setProperty('--pc', '#ee3a30');
+
+        var main = document.createElement('div');
+        main.className = 'plan-main';
+        var nm = document.createElement('div');
+        nm.className = 'plan-name';
+        nm.textContent = p.title || '未命名计划';
+        main.appendChild(nm);
+        var meta = document.createElement('div');
+        meta.className = 'plan-meta';
+        meta.textContent = p.items.length + ' 项 · ' + p.groups + ' 组 · ' + fmt(sumSecOf(p) * p.groups);
+        main.appendChild(meta);
+        row.appendChild(main);
+
+        if (p.id === currentId) {
+          var cur = document.createElement('span');
+          cur.className = 'plan-cur';
+          cur.textContent = '当前';
+          row.appendChild(cur);
+        }
+
+        var del = document.createElement('button');
+        del.className = 'plan-del';
+        del.type = 'button';
+        del.textContent = '×';
+        del.setAttribute('aria-label', '删除计划');
+        del.disabled = running || plans.length <= 1;
+        del.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          deletePlan(p.id);
+        });
+        row.appendChild(del);
+
+        row.addEventListener('click', function () { selectPlan(p.id); });
+        list.appendChild(row);
+      })(plans[i]);
+    }
+    var addBtn = $('#btnAddPlan');
+    if (addBtn) addBtn.disabled = running;
+  }
+
+  function openDrawer() {
+    renderSidebar();
+    $('#drawerMask').classList.add('show');
+  }
+  function closeDrawer() {
+    $('#drawerMask').classList.remove('show');
+  }
+
+  function selectPlan(id) {
+    if (rt.active) {
+      closeDrawer();
+      showToast('⚠️', '计时正在进行', '请先重置或完成当前计时，再切换计划', '#F6C527');
+      return;
+    }
+    var p = getPlan(id);
+    if (!p || p.id === currentId) { closeDrawer(); return; }
+    currentId = p.id;
+    data = p;
+    save();
+    $('#titleInput').value = data.title;
+    $('#groupsInput').value = data.groups;
+    renderList();
+    updateUI();
+    closeDrawer();
+  }
+
+  function createPlan() {
+    if (rt.active) {
+      closeDrawer();
+      showToast('⚠️', '计时正在进行', '请先重置或完成当前计时，再新建计划', '#F6C527');
+      return;
+    }
+    var n = 1, title;
+    do { title = '新计划 ' + n; n++; } while (plans.some(function (p) { return p.title === title; }));
+    var np = normalize({
+      id: genId(), title: title, groups: 1,
+      items: [
+        { name: '热身', sec: 300, color: 'green' },
+        { name: '正式训练', sec: 600, color: 'red' },
+        { name: '拉伸放松', sec: 180, color: 'blue' }
+      ]
+    });
+    plans.push(np);
+    currentId = np.id;
+    data = np;
+    save();
+    $('#titleInput').value = data.title;
+    $('#groupsInput').value = data.groups;
+    renderList();
+    updateUI();
+    closeDrawer();
+  }
+
+  function deletePlan(id) {
+    if (rt.active) {
+      closeDrawer();
+      showToast('⚠️', '计时正在进行', '请先重置或完成当前计时，再删除计划', '#F6C527');
+      return;
+    }
+    if (plans.length <= 1) return;
+    var p = getPlan(id);
+    if (!p) return;
+    var ok = false;
+    try { ok = window.confirm('确定删除计划「' + (p.title || '未命名计划') + '」？删除后不可恢复。'); } catch (e) { ok = false; }
+    if (!ok) return;
+    var wasCurrent = (id === currentId);
+    plans = plans.filter(function (x) { return x.id !== id; });
+    if (wasCurrent) { currentId = plans[0].id; data = plans[0]; }
+    save();
+    if (wasCurrent) {
+      $('#titleInput').value = data.title;
+      $('#groupsInput').value = data.groups;
+      renderList();
+      updateUI();
+    }
+    renderSidebar();
   }
 
   /* ---------- 编辑项目弹窗 ---------- */
@@ -995,6 +1237,10 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   $('#btnReset').addEventListener('click', resetAll);
   $('#btnAdd').addEventListener('click', addItem);
   $('#toast').addEventListener('click', hideToast);
+  $('#btnMenu').addEventListener('click', openDrawer);
+  $('#drawerClose').addEventListener('click', closeDrawer);
+  $('#btnAddPlan').addEventListener('click', createPlan);
+  $('#drawerMask').addEventListener('click', function (e) { if (e.target === this) closeDrawer(); });
 
   $('#titleInput').addEventListener('input', function () {
     if (rt.active) return;
@@ -1119,6 +1365,7 @@ h1{font-size:30px;font-weight:800;letter-spacing:.5px;margin:10px 2px 18px;color
   function init() {
     $('#titleInput').value = data.title;
     $('#groupsInput').value = data.groups;
+    renderSidebar();
     renderList();
     updateUI();
     checkStoredSession();
